@@ -2,6 +2,13 @@
 
 Each release's notes on GitHub come from its section here (`## X.Y.Z`), so add a section before tagging `launcher-vX.Y.Z`.
 
+## 0.1.9
+
+- **Linux: the game downloads again** ([#3](https://github.com/paulosnp/ultrahand-launcher/issues/3)). Since 0.5.2 TotK Recomp
+  publishes only the `-pgo` AppImage for Linux, and the launcher looked for the plain one, so the download failed with
+  "HTTP 404 Not Found". It now takes the plain AppImage when a release has it and the `-pgo` one otherwise.
+- Linux: the text of **Copy for a bug report** uses plain separators, so it no longer shows `?` in some apps.
+
 ## 0.1.8
 
 - **Linux version**: `UltrahandLauncher-linux-x64`, one file for Linux x64 with everything the Windows launcher has. It installs
