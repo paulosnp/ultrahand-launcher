@@ -1180,7 +1180,7 @@ public partial class MainWindow : Window
     async void CopyForReport(object? sender, RoutedEventArgs e)
     {
         var lines = log.ToString().Split('\n');
-        var text = $"Ultrahand Launcher {LauncherUpdate.Current} · package {runPackage?.Version ?? "?"} · {RuntimeInformation.OSDescription}\n" +
+        var text = $"Ultrahand Launcher {LauncherUpdate.Current} | package {runPackage?.Version ?? "?"} | {RuntimeInformation.OSDescription}\n" +
                    $"{ProblemTitle.Text}: {lastFailure}\n\n" + string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 200)));
         try
         {

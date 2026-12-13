@@ -34,8 +34,11 @@ static class Platform
         }
     }
 
-    /// The setup package in a TotK Recomp release (tools/make_release.py and make_release_linux.py)
-    public static string PackageAsset(string version) => Linux ? $"TotK-Setup-{version}-x86_64.AppImage" : $"TotK-Setup-{version}-windows.zip";
+    /// The setup package's possible names in a TotK Recomp release (tools/make_release.py and make_release_linux.py), the one
+    /// to prefer first. Linux: the plain AppImage, else the -pgo one (the only one since 0.5.2).
+    public static string[] PackageAssets(string version) => Linux
+        ? new[] { $"TotK-Setup-{version}-x86_64.AppImage", $"TotK-Setup-{version}-x86_64-pgo.AppImage" }
+        : new[] { $"TotK-Setup-{version}-windows.zip" };
 
     public static StringComparison PathCompare => Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 

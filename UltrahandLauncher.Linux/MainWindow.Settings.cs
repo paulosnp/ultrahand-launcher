@@ -573,7 +573,7 @@ public partial class MainWindow
         CrashSummary.Text = fatal ?? Tr.F("No FATAL line in the log; the game exited with code {0}.", shown);
         var text = string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 300)));
         CrashLog.Text = text;
-        crashReport = $"Ultrahand Launcher {LauncherUpdate.Current} · TotK Recomp {Versions.Short(Installed.Release(folder))} · " +
+        crashReport = $"Ultrahand Launcher {LauncherUpdate.Current} | TotK Recomp {Versions.Short(Installed.Release(folder))} | " +
                       $"{RuntimeInformation.OSDescription}\nThe game exited with code {shown}\n{fatal}\n\n" +
                       string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 200)));
         CrashCopy.Content = Tr.T("Copy for a bug report");

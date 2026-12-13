@@ -16,8 +16,8 @@ sealed record Release(string Tag, string AssetName, string Url, long Size)
 /// Finds the latest release of the repository and turns its setup package into a folder under SetupPackage.Store
 static class Releases
 {
-    // (Linux: the plain AppImage, not the -pgo one)
-    static readonly Regex PackageName = new(Platform.Linux ? @"^TotK-Setup-[^-]+-x86_64\.AppImage$" : @"^TotK-Setup-.+-windows\.zip$", RegexOptions.IgnoreCase);
+    // (Linux: the plain AppImage or the -pgo one; since 0.5.2 TotK Recomp publishes only the -pgo one)
+    static readonly Regex PackageName = new(Platform.Linux ? @"^TotK-Setup-.+-x86_64(-pgo)?\.AppImage$" : @"^TotK-Setup-.+-windows\.zip$", RegexOptions.IgnoreCase);
     internal static readonly HttpClient Http = NewClient(followRedirects: true);
     static readonly HttpClient NoRedirect = NewClient(followRedirects: false);
 
@@ -53,7 +53,7 @@ static class Releases
                 {
                     using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
                     var tag = json.RootElement.GetProperty("tag_name").GetString();
-                    return string.IsNullOrEmpty(tag) ? null : FromAssets(repo, tag, json.RootElement);
+                    return string.IsNullOrEmpty(tag) ? null : FromAssets(repo, tag, json.RootElement) ?? await Conventional(repo, tag, token);
                 }
                 if ((int)response.StatusCode < 500) break;   // (rate limit or no release: the redirect below)
             }
@@ -67,30 +67,46 @@ static class Releases
             using var response = await NoRedirect.GetAsync($"https://github.com/{repo}/releases/latest", deadline.Token);
             var target = response.Headers.Location?.OriginalString ?? "";
             var at = target.LastIndexOf("/tag/", StringComparison.Ordinal);
-            if (at >= 0 && target.Length > at + 5) return Conventional(repo, Uri.UnescapeDataString(target[(at + 5)..]));
+            if (at >= 0 && target.Length > at + 5) return await Conventional(repo, Uri.UnescapeDataString(target[(at + 5)..]), token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception) { }
         return null;
     }
 
-    static Release FromAssets(string repo, string tag, JsonElement release)
+    /// The release's setup package from its asset list (on Linux the plain AppImage before the -pgo one), or null when it lists none
+    static Release? FromAssets(string repo, string tag, JsonElement release)
     {
-        if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-            foreach (var asset in assets.EnumerateArray())
-            {
-                var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                if (!PackageName.IsMatch(name) || !asset.TryGetProperty("browser_download_url", out var url) || url.GetString() is not { } link) continue;
-                return new Release(tag, name, link, asset.TryGetProperty("size", out var size) && size.TryGetInt64(out var bytes) ? bytes : 0);
-            }
-        return Conventional(repo, tag);
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        return assets.EnumerateArray()
+            .Select(asset => (
+                Name: asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
+                Url: asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null,
+                Size: asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var bytes) ? bytes : 0))
+            .Where(a => a.Url != null && PackageName.IsMatch(a.Name))
+            .OrderBy(a => a.Name.Contains("-pgo", StringComparison.OrdinalIgnoreCase))
+            .Select(a => new Release(tag, a.Name, a.Url!, a.Size))
+            .FirstOrDefault();
     }
 
-    /// The package name tools/make_release.py gives a release: TotK-Setup-&lt;tag without the v&gt;-windows.zip
-    static Release Conventional(string repo, string tag)
+    /// Without the asset list: the names tools/make_release.py and make_release_linux.py give a release's package, the first one
+    /// GitHub has (a release download answers with a redirect to the file, a missing one with 404)
+    static async Task<Release> Conventional(string repo, string tag, CancellationToken token)
     {
-        var name = Platform.PackageAsset(tag.TrimStart('v', 'V'));
-        return new Release(tag, name, $"https://github.com/{repo}/releases/download/{Uri.EscapeDataString(tag)}/{name}", 0);
+        var names = Platform.PackageAssets(tag.TrimStart('v', 'V'));
+        string Url(string name) => $"https://github.com/{repo}/releases/download/{Uri.EscapeDataString(tag)}/{name}";
+        if (names.Length > 1)
+            foreach (var name in names)
+                try
+                {
+                    using var deadline = Deadline(token, 15);
+                    using var head = new HttpRequestMessage(HttpMethod.Head, Url(name));
+                    using var response = await NoRedirect.SendAsync(head, deadline.Token);
+                    if ((int)response.StatusCode is >= 200 and < 400) return new Release(tag, name, Url(name), 0);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception) { }
+        return new Release(tag, names[0], Url(names[0]), 0);
     }
 
     /// Downloads and unpacks the release's package into SetupPackage.Store\&lt;tag&gt;. progress goes from 0 to 1 (the download is the
